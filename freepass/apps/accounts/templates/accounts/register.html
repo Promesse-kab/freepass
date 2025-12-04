@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Créer un compte | FreePass</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/accounts/js/auth.js"></script>
+</head>
+
+<body class="min-h-screen flex items-center justify-center bg-gray-100">
+
+    <div class="bg-white p-8 rounded-xl shadow-xl w-full max-w-md">
+        <h1 class="text-3xl font-bold text-center mb-6">Créer un compte</h1>
+
+        <form id="register-form" class="space-y-4">
+            <input id="first_name" type="text" placeholder="Prénom" required class="w-full border px-3 py-2 rounded">
+            <input id="last_name" type="text" placeholder="Nom" required class="w-full border px-3 py-2 rounded">
+            <input id="username" type="text" placeholder="Nom d'utilisateur" required class="w-full border px-3 py-2 rounded">
+            <input id="email" type="email" placeholder="Email" required class="w-full border px-3 py-2 rounded">
+            <input id="password" type="password" placeholder="Mot de passe" required class="w-full border px-3 py-2 rounded">
+
+            <p id="register-error" class="text-red-600 text-center hidden"></p>
+
+            <button class="w-full bg-green-600 text-white py-2 rounded hover:bg-green-700">
+                S'inscrire
+            </button>
+
+            <p class="text-center mt-4">
+                Déjà un compte ?
+                <a href="/login/" class="text-indigo-600 font-semibold">Connexion</a>
+            </p>
+        </form>
+    </div>
+
+</body>
+</html>

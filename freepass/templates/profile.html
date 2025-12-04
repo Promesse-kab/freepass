@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Profil Utilisateur</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+    </style>
+</head>
+<body class="min-h-screen p-8">
+
+    <div class="max-w-4xl mx-auto bg-white p-6 md:p-10 rounded-xl shadow-2xl">
+        <h1 class="text-3xl font-bold mb-6 text-gray-900 border-b pb-2">👋 Profil Utilisateur</h1>
+
+        <div id="loading" class="text-center text-indigo-600 font-medium">Chargement du profil...</div>
+        <div id="profile-data" class="space-y-4" style="display:none;">
+            </div>
+        <div id="error-message" class="text-red-600 font-medium text-center mt-4" style="display:none;"></div>
+
+        <button id="logout-button" class="mt-8 bg-red-500 hover:bg-red-600 text-white font-medium py-2 px-4 rounded-lg transition">
+            Se déconnecter
+        </button>
+    </div>
+
+    <script>
+        const PROFILE_URL = '/api/auth/profile/';
+        const LOGIN_URL = '/login/'; // Assurez-vous que c'est le chemin vers votre page de connexion
+
+        // NOTE: Ces fonctions (getAccessToken, fetchWithAuth)
+        // sont supposées être définies globalement ou importées si vous utilisez un système de modules.
+        // Pour ce simple exemple, nous les définissons à nouveau ou assumons qu'elles sont disponibles.
+
+        function getAccessToken() {
+            return localStorage.getItem('access_token');
+        }
+
+        // La fonction qui garantit que l'en-tête est envoyé
+        async function fetchWithAuth(url, options = {}) {
+            const token = getAccessToken(); // Récupère le token du Local Storage
+            options.headers = options.headers || {};
+
+            if (token) {
+                // C'est la ligne CRUCIALE qui résout le 401
+                options.headers['Authorization'] = `Bearer ${token}`; 
+            }
+            options.headers['Content-Type'] = 'application/json';
+
+            const res = await fetch(url, options);
+            return res;
+        }
+
+        function displayProfile(data) {
+            const profileData = document.getElementById('profile-data');
+            
+            // Créer le contenu HTML pour afficher les données
+            profileData.innerHTML = `
+                <p><strong>Nom d'utilisateur:</strong> ${data.username}</p>
+                <p><strong>Nom complet:</strong> ${data.first_name} ${data.last_name}</p>
+                <p><strong>Email:</strong> ${data.email}</p>
+                <p class="text-lg font-semibold mt-4">Rôle: <span class="text-indigo-600">${data.role_display}</span></p>
+            `;
+            
+            document.getElementById('loading').style.display = 'none';
+            profileData.style.display = 'block';
+        }
+
+        async function loadProfile() {
+            const response = await fetchWithAuth(PROFILE_URL, { method: 'GET' });
+            
+            if (response.ok) {
+                const data = await response.json();
+                displayProfile(data);
+            } else if (response.status === 401) {
+                // Si non autorisé (token expiré ou absent), on déconnecte et redirige
+                handleLogout();
+            } else {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error-message').textContent = `Erreur: Impossible de charger le profil (Statut ${response.status}).`;
+                document.getElementById('error-message').style.display = 'block';
+            }
+        }
+        
+        function handleLogout() {
+            localStorage.clear();
+            window.location.href = LOGIN_URL;
+        }
+
+        // Événements
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!getAccessToken()) {
+                handleLogout(); // Pas de token, rediriger immédiatement
+            } else {
+                loadProfile();
+            }
+        });
+        
+        document.getElementById('logout-button').addEventListener('click', handleLogout);
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Connexion | FreePass</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/accounts/js/auth.js"></script>
+</head>
+
+<body class="min-h-screen flex items-center justify-center bg-gray-100">
+    <div class="bg-white p-8 rounded-xl shadow-xl w-full max-w-md">
+        <h1 class="text-3xl font-bold text-center mb-6">Connexion</h1>
+
+        <form id="login-form" class="space-y-4">
+            <div>
+                <label class="block mb-1">Nom d'utilisateur</label>
+                <input id="username" type="text" required class="w-full border px-3 py-2 rounded">
+            </div>
+
+            <div>
+                <label class="block mb-1">Mot de passe</label>
+                <input id="password" type="password" required class="w-full border px-3 py-2 rounded">
+            </div>
+
+            <p id="login-error" class="text-red-600 text-center hidden"></p>
+
+            <button class="w-full bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700">
+                Se connecter
+            </button>
+
+            <p class="text-center mt-4">
+                Pas de compte ?
+                <a href="/register/" class="text-indigo-600 font-semibold">Créer un compte</a>
+            </p>
+        </form>
+    </div>
+</body>
+</html>

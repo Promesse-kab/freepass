@@ -1,0 +1,170 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<h1>Employés</h1>
+
+<div class="mb-3">
+    <button class="btn btn-primary" onclick="loadEmployees()">Actualiser</button>
+    <a href="/admin/" class="btn btn-secondary">Admin</a>
+</div>
+
+<table class="table table-striped">
+    <thead><tr><th>Matricule</th><th>Nom</th><th>NFC UID</th><th>Actions</th></tr></thead>
+    <tbody id="employee-table"></tbody>
+</table>
+
+<button class="btn btn-success" onclick="startNfcScan()">
+    📡 Scanner NFC avec le téléphone
+</button>
+
+<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="employeeModalLabel">Détails du Badge Scanné</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="modal-content">Chargement...</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                <a id="details-link" href="#" class="btn btn-primary" style="display:none;">Voir la Fiche Complète</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- Fonctions utilitaires AJAX et CSRF (à inclure) ---
+
+// Fonction pour récupérer le jeton CSRF des cookies (pour les actions POST si besoin)
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// NOTE: Le code ci-dessous suppose que vous avez chargé la librairie Bootstrap JS
+// pour que la modale (modal.show, data-bs-dismiss) fonctionne.
+
+
+// --- Charger la liste des employés (Fonction existante) ---
+async function loadEmployees() {
+    // Utilisez votre fetchJSON helper si vous avez besoin d'authentification Bearer
+    const res = await fetch('/api/employees/api/?limit=100'); 
+    if (!res.ok) {
+        console.error("Erreur de chargement des employés:", res.status);
+        return;
+    }
+    const data = await res.json();
+    
+    const tbody = document.getElementById('employee-table');
+    tbody.innerHTML = '';
+    (data.results || []).forEach(e => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${e.matricule}</td>
+                        <td>${e.first_name} ${e.last_name}</td>
+                        <td>${e.nfc_uid || '-'}</td>
+                        <td>
+                          <a class="btn btn-sm btn-outline-primary" href="/employee/${e.id}">Voir</a>
+                        </td>`;
+        tbody.appendChild(tr);
+    });
+}
+document.addEventListener('DOMContentLoaded', ()=> loadEmployees());
+
+
+// -----------------------------------------------------------------
+// --- LOGIQUE DE SCAN NFC & AFFICHAGE DANS LA MODALE ---
+// -----------------------------------------------------------------
+
+// --- 1. WebNFC : Scan du tag NFC ---
+async function startNfcScan() {
+    if (!("NDEFReader" in window)) {
+        alert("WebNFC non supporté sur ce téléphone ! (Nécessite HTTPS et Chrome/Android)");
+        return;
+    }
+
+    try {
+        const ndef = new NDEFReader();
+        await ndef.scan();
+        alert("Approchez un badge NFC…");
+
+        ndef.onreading = event => {
+            const uid = event.serialNumber;
+            console.log("Tag NFC détecté :", uid);
+            ndef.onreading = null; // Arrêter l'écoute après la lecture
+            // Étape 2: Rechercher l'employé avec cet UID
+            lookupEmployeeByNfc(uid); 
+        };
+
+    } catch (err) {
+        console.error(err);
+        alert("Impossible de démarrer le scan NFC (vérifiez HTTPS/Permissions)");
+    }
+}
+
+// --- 2. Rechercher l'employé par l'UID via la nouvelle API ---
+async function lookupEmployeeByNfc(uid) {
+    const modalContent = document.getElementById('modal-content');
+    modalContent.innerHTML = `<p>Recherche de l'employé pour UID: <strong>${uid}</strong>...</p>`;
+    const modal = new bootstrap.Modal(document.getElementById('employeeModal'));
+    modal.show();
+
+    try {
+        // Nouvelle API pour la recherche : /api/employees/lookup_nfc/?nfc_uid=...
+        const res = await fetch(`/api/employees/lookup_nfc/?nfc_uid=${uid}`);
+
+        if (!res.ok) {
+            const errorData = await res.json();
+            modalContent.innerHTML = `<p class="text-danger">Erreur: ${errorData.detail || 'Employé non trouvé.'}</p>`;
+            document.getElementById('details-link').style.display = 'none';
+            return;
+        }
+
+        const employee = await res.json();
+        
+        // Étape 3: Afficher les informations de l'employé
+        displayEmployeeDetailsInModal(employee);
+
+    } catch (err) {
+        console.error("Erreur de recherche:", err);
+        modalContent.innerHTML = '<p class="text-danger">Erreur de connexion au serveur.</p>';
+    }
+}
+
+// --- 3. Afficher les informations dans la modale ---
+function displayEmployeeDetailsInModal(employee) {
+    const modalContent = document.getElementById('modal-content');
+    const isActive = employee.active ? 'Oui (🟢)' : 'Non (🔴)';
+    
+    modalContent.innerHTML = `
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item"><strong>Nom:</strong> ${employee.first_name} ${employee.last_name}</li>
+            <li class="list-group-item"><strong>Matricule:</strong> ${employee.matricule}</li>
+            <li class="list-group-item"><strong>Email:</strong> ${employee.email || '-'}</li>
+            <li class="list-group-item"><strong>Statut:</strong> ${isActive}</li>
+            <li class="list-group-item"><strong>UID Enregistré:</strong> <code>${employee.nfc_uid}</code></li>
+        </ul>
+    `;
+    
+    // Afficher le lien vers la fiche complète
+    const detailsLink = document.getElementById('details-link');
+    detailsLink.href = `/employee/${employee.id}`;
+    detailsLink.style.display = 'inline-block';
+}
+
+</script>
+
+{% endblock %}

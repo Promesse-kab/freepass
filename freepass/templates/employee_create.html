@@ -1,0 +1,281 @@
+<!-- employee_create.html -->
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+<div class="container mt-4">
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h3>Créer un employé</h3>
+      <hr>
+
+      <form id="employee-form">
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label>Prénom</label>
+            <input type="text" id="first_name" class="form-control" required>
+          </div>
+          <div class="col-md-6 mb-3">
+            <label>Nom</label>
+            <input type="text" id="last_name" class="form-control" required>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label>Matricule</label>
+          <input type="text" id="matricule" class="form-control" required>
+        </div>
+
+        <div class="mb-3">
+          <label>Email</label>
+          <input type="email" id="email" class="form-control">
+        </div>
+
+        <div class="mb-3">
+          <label>Téléphone</label>
+          <input type="text" id="phone" class="form-control">
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="submit-btn">Créer</button>
+      </form>
+
+      <div id="result" class="mt-3"></div>
+
+      <button id="nfc-write-btn" class="btn btn-success mt-3">
+        Écrire sur le tag NFC
+      </button>
+
+      <button onclick="scanBadge()" class="btn btn-primary">Scanner un badge</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/auth.js' %}"></script>
+<script src="{% static 'js/app.js' %}"></script>
+<script>
+/* === ICI tu mets TOUTES les fonctions NFC === */
+
+const nfcWrite = async (dataToWrite) => {
+    if (!("NDEFReader" in window)) {
+        alert("WebNFC non disponible !");
+        return false;
+    }
+    try {
+        const ndef = new NDEFReader();
+        await ndef.write(JSON.stringify(dataToWrite));
+        return true;
+    } catch (error) {
+        console.error("Erreur NFC Write:", error);
+        return false;
+    }
+};
+
+const nfcRead = async (callback) => {
+    if (!("NDEFReader" in window)) {
+        alert("WebNFC non supporté !");
+        return;
+    }
+    try {
+        const ndef = new NDEFReader();
+        await ndef.scan();
+        ndef.onreading = event => {
+            const uid = event.serialNumber || null;
+            const decoder = new TextDecoder();
+            let text = "";
+            for (const record of event.message.records) {
+                text += decoder.decode(record.data);
+            }
+            callback({ uid, text });
+        };
+    } catch (error) {
+        console.error("Erreur NFC Read:", error);
+    }
+};
+
+async function scanBadge() {
+    if (!("NDEFReader" in window)) {
+        alert("Web NFC non supporté");
+        return;
+    }
+    const ndef = new NDEFReader();
+    await ndef.scan();
+    ndef.onreading = async event => {
+        const uid = event.serialNumber;
+        const res = await fetch(`/api/employees/lookup_nfc/?nfc_uid=${uid}`);
+        const data = await res.json();
+        if (res.ok) {
+            displayEmployee(data);
+        } else {
+            alert("Badge inconnu !");
+        }
+    };
+}
+
+function displayEmployee(emp) {
+    document.getElementById("result").innerHTML = `
+        <div class="alert alert-info">
+            <h4>${emp.first_name} ${emp.last_name}</h4>
+            <p>Matricule : <b>${emp.matricule}</b></p>
+            <p>Email : ${emp.email || "-"}</p>
+            <p>Téléphone : ${emp.phone || "-"}</p>
+            <p>NFC : ${emp.nfc_uid}</p>
+        </div>
+    `;
+}
+
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  // Safe guards
+  const form = document.getElementById("employee-form");
+  const resultBox = document.getElementById("result");
+  const nfcBtn = document.getElementById("nfc-write-btn");
+  const submitBtn = document.getElementById("submit-btn"); // Récupérer le bouton de soumission
+
+  let createdEmployeeId = null;
+
+  if (form) {
+    form.addEventListener("submit", function(e){
+      e.preventDefault();
+      
+      // Désactiver le bouton pendant le traitement
+      submitBtn.disabled = true;
+
+      const data = {
+        first_name: document.getElementById("first_name").value,
+        last_name: document.getElementById("last_name").value,
+        matricule: document.getElementById("matricule").value,
+        email: document.getElementById("email").value,
+        phone: document.getElementById("phone").value
+      };
+
+      // Reset result box
+      if (resultBox) resultBox.innerHTML = '';
+
+
+      apiFetch("/api/employees/", {
+        method: "POST",
+        body: JSON.stringify(data)
+      })
+      .then(async res => {
+        const json = await res.json();
+        
+        // 1. Gérer les erreurs de validation ou autres erreurs 4xx/5xx de l'API
+        if (!res.ok) {
+            submitBtn.disabled = false; // Réactiver le bouton
+            throw json;
+        }
+
+        // 2. Traitement du succès
+        createdEmployeeId = json.id;
+        if (nfcBtn) nfcBtn.disabled = false;
+        
+        // Réinitialiser le formulaire pour effacer les champs visuellement
+        form.reset(); 
+
+        if (resultBox) resultBox.innerHTML = `
+          <div class="alert alert-success">
+            ✅ Employé **${json.first_name} ${json.last_name}** créé avec succès !
+            Vous pouvez maintenant écrire le tag NFC.
+          </div>`;
+          
+        // Laisser le bouton de soumission désactivé tant qu'on n'a pas réinitialisé l'état
+        // ou si l'utilisateur doit maintenant passer à l'étape NFC.
+      })
+      .catch(err => {
+        // 3. Affichage de l'erreur
+        submitBtn.disabled = false; // Réactiver le bouton
+        let errorMessage = 'Erreur inconnue lors de la création.';
+        if (err && err.detail) {
+            errorMessage = err.detail;
+        } else if (err && typeof err === 'object') {
+            // Afficher les erreurs de validation de champs (ex: matricule unique)
+            errorMessage = JSON.stringify(err, null, 2);
+        } else if (typeof err === 'string') {
+            errorMessage = err;
+        }
+
+        if (resultBox) resultBox.innerHTML =
+            `<div class="alert alert-danger">❌ **Erreur de création :** <pre>${errorMessage}</pre></div>`;
+      });
+    });
+  }
+
+  if (nfcBtn) {
+    nfcBtn.addEventListener("click", async function() {
+      if (!("NDEFReader" in window)) {
+          alert("WebNFC non supporté sur cet appareil !");
+          return;
+      }
+      if (!createdEmployeeId) {
+          alert("Veuillez d'abord créer un employé !");
+          return;
+      }
+
+      nfcBtn.disabled = true; // Désactiver pendant l'opération
+      if (resultBox) resultBox.innerHTML = '<div class="alert alert-info">Préparation à l\'écriture NFC...</div>';
+
+      try {
+          // 1. Récupération des données NFC à écrire depuis Django
+          const res = await apiFetch(`/api/employees/${createdEmployeeId}/write_nfc/`, { method: "POST" });
+          const json = await res.json();
+          if (!res.ok) throw json;
+
+          const dataToWrite = JSON.stringify(json.content);
+          
+          if (resultBox) resultBox.innerHTML = '<div class="alert alert-warning">Approchez le tag NFC pour l\'**écriture**...</div>';
+
+
+          // 2. Écriture du tag NFC
+          const ndef = new NDEFReader();
+          await ndef.write(dataToWrite);
+
+          if (resultBox) resultBox.innerHTML = `
+            <div class="alert alert-warning">
+                Tag NFC écrit ! Maintenant, approchez le badge pour détecter l'UID et l'**enregistrer** dans la base de données...
+            </div>`;
+
+
+          // 3. Lancement du scan pour récupérer l'UID du badge physique
+          await ndef.scan();
+
+          ndef.onreading = async event => {
+              ndef.onreading = null; // Arrêter le listener après le premier tag
+              const uid = event.serialNumber;
+              
+              if (resultBox) resultBox.innerHTML = `<div class="alert alert-info">UID détecté : **${uid}**. Enregistrement...</div>`;
+
+              // 4. Enregistrement de l'UID dans l'enregistrement de l'employé
+              const res2 = await apiFetch(`/api/employees/${createdEmployeeId}/enroll_nfc/`, {
+                  method: "POST",
+                  body: JSON.stringify({ nfc_uid: uid })
+              });
+
+              if (!res2.ok) {
+                  const err2 = await res2.json();
+                  if (resultBox) resultBox.innerHTML = `<div class="alert alert-danger">❌ Erreur d'enregistrement UID : ${JSON.stringify(err2)}</div>`;
+                  nfcBtn.disabled = false;
+                  return;
+              }
+
+              if (resultBox) resultBox.innerHTML = `
+                <div class="alert alert-success">
+                    🎉 UID NFC enregistré avec succès ! L'employé est prêt.
+                </div>`;
+                
+              nfcBtn.disabled = true; // Laisser désactivé si l'opération est finie
+          };
+
+      } catch (err) {
+          console.error("Erreur NFC Globale:", err);
+          let errorMessage = err.message || JSON.stringify(err);
+          if (resultBox) resultBox.innerHTML = `<div class="alert alert-danger">❌ Erreur NFC : ${errorMessage}</div>`;
+          nfcBtn.disabled = false;
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

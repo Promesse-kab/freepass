@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Dashboard</h2>
+
+<div class="row">
+
+    <div class="col-md-4">
+        <div class="card shadow p-3 text-center">
+            <h3 id="emp-count">0</h3>
+            <p>Total Employés</p>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card shadow p-3 text-center">
+            <h3 id="device-count">0</h3>
+            <p>Terminaux IoT</p>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card shadow p-3 text-center">
+            <h3 id="log-count">0</h3>
+            <p>Logs Aujourd'hui</p>
+        </div>
+    </div>
+
+</div>
+
+<script>
+fetch('/employees/api/')
+    .then(r => r.json())
+    .then(d => document.getElementById('emp-count').innerText = d.length);
+</script>
+
+{% endblock %}

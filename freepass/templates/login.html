@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion au Système FreePass</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+
+    <!-- TON MIDDLEWARE JWT GLOBAL -->
+    <script src="/static/js/auth.js"></script>
+</head>
+
+<body class="flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-md p-8 space-y-6 bg-white rounded-xl shadow-2xl border border-gray-100">
+        <h2 class="text-3xl font-extrabold text-center text-gray-900">
+            Connexion au Tableau de Bord
+        </h2>
+
+        <form id="login-form" class="space-y-6">
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Nom d'utilisateur</label>
+                <input id="username" name="username" type="text" required
+                       class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Mot de passe</label>
+                <input id="password" name="password" type="password" required
+                       class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div id="error-message"
+                 class="text-sm text-red-600 text-center"
+                 style="display:none;"></div>
+
+            <button type="submit" id="login-button"
+                    class="w-full py-2 px-4 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">
+                Se connecter
+            </button>
+        </form>
+    </div>
+
+    <!-- SCRIPT LOGIN MODERNE -->
+    <script>
+    const LOGIN_URL = "/api/auth/login/";
+    const REDIRECT_URL = "/";
+
+    function saveTokens(data) {
+        localStorage.setItem("access_token", data.access);
+        localStorage.setItem("refresh_token", data.refresh);
+        localStorage.setItem("user", JSON.stringify(data.user));
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const username = document.getElementById("username").value;
+        const password = document.getElementById("password").value;
+
+        const res = await fetch(LOGIN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+            document.getElementById("error-message").textContent = data.detail;
+            document.getElementById("error-message").style.display = "block";
+            return;
+        }
+
+        saveTokens(data);
+        window.location.href = REDIRECT_URL;
+    });
+
+    </script>
+</body>
+</html>

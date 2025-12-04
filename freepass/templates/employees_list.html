@@ -1,0 +1,188 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="container mt-4">
+
+    <h1 class="mb-4">Employees</h1>
+
+    <div class="mb-3 d-flex gap-2">
+        <button class="btn btn-primary" onclick="loadEmployees()">Reload</button>
+        <a href="/admin/" class="btn btn-secondary">Admin</a>
+    </div>
+
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Matricule</th>
+                <th>Name</th>
+                <th>NFC UID</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="employee-table"></tbody>
+    </table>
+
+    <button class="btn btn-success"
+            onclick="alert('Veuillez cliquer sur View pour scanner un employé spécifique')">
+        Scanner NFC avec le téléphone
+    </button>
+    <button type="button" id="nfc-write-btn" class="btn btn-success mt-3" disabled>
+        📡 Créer + Écrire NFC sur le tag
+    </button>
+
+
+</div>
+
+<script>
+// ----------------------
+//  AUTH & FETCH HELPERS
+// ----------------------
+
+async function getToken() {
+    return localStorage.getItem('access_token') || null;
+}
+
+async function fetchJSON(url, options = {}) {
+    const token = await getToken();
+
+    options.headers = options.headers || {};
+    if (token) options.headers['Authorization'] = `Bearer ${token}`;
+    options.headers['Content-Type'] = 'application/json';
+
+    const res = await fetch(url, options);
+
+    if (!res.ok) {
+        console.error("Fetch error", res.status, await res.text());
+
+        if (res.status === 401) {
+            window.location.href = "/login/";
+        }
+        return null;
+    }
+    return res.json();
+}
+
+
+// ----------------------
+//  LOAD EMPLOYEES LIST
+// ----------------------
+
+async function loadEmployees() {
+    const data = await fetchJSON('/api/employees/api/?limit=10000');
+    if (!data) return;
+
+    const tbody = document.getElementById('employee-table');
+    tbody.innerHTML = "";
+
+    (data.results || []).forEach(e => {
+        const tr = document.createElement("tr");
+
+        tr.innerHTML = `
+            <td>${e.matricule}</td>
+            <td>${e.first_name} ${e.last_name}</td>
+            <td>${e.nfc_uid || '-'}</td>
+            <td class="d-flex gap-2">
+                <a class="btn btn-sm btn-outline-primary" href="/employee/${e.id}">View</a>
+                <button class="btn btn-sm btn-outline-success" onclick="startNfcScan(${e.id})">
+                    Scan NFC
+                </button>
+            </td>
+        `;
+
+        tbody.appendChild(tr);
+    });
+}
+
+document.addEventListener("DOMContentLoaded", loadEmployees);
+
+
+// ----------------------
+//  WEB NFC SCAN
+// ----------------------
+
+async function startNfcScan(employeeId) {
+
+    if (!("NDEFReader" in window)) {
+        alert("WebNFC non supporté sur ce téléphone !");
+        return;
+    }
+
+    try {
+        const ndef = new NDEFReader();
+        await ndef.scan();
+
+        alert("Approchez un badge NFC…");
+
+        ndef.onreading = event => {
+            const uid = event.serialNumber;
+            console.log("Tag NFC détecté :", uid);
+            enrollNfc(employeeId, uid);
+        };
+
+    } catch (err) {
+        console.error(err);
+        alert("Impossible de démarrer le scan NFC");
+    }
+}
+
+
+// ----------------------
+//  CSRF HELPER (si session)
+// ----------------------
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+
+// ----------------------
+//  ENROLEMENT NFC
+// ----------------------
+
+async function enrollNfc(employeeId, uid) {
+    try {
+        const token = await getToken();
+
+        const headers = {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie('csrftoken'),
+        };
+
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetch(`/api/employees/api/${employeeId}/enroll_nfc/`, {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({ nfc_uid: uid })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+            alert("Erreur d'enregistrement NFC : " + (data.detail || JSON.stringify(data)));
+            return;
+        }
+
+        alert("NFC enregistré : " + uid);
+        loadEmployees();
+
+    } catch (error) {
+        console.error("Erreur réseaux:", error);
+        alert("Erreur réseau lors de l'enregistrement NFC.");
+    }
+}
+
+</script>
+
+{% endblock %}

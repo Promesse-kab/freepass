@@ -1,0 +1,4 @@
+- Use sqlite PRAGMA journal_mode=WAL for better concurrent reads.
+- For sync: mobile must send client_event_id (uuid) for idempotence.
+- Always sanitize fingerprint templates; consider not storing raw images or raw biometric data in plaintext.
+- Backups: copy db.sqlite3 regularly and/or export via dumpall.
